@@ -1,8 +1,10 @@
 # TaskFlow AI
-[![Live frontent](https://img.shields.io/badge/demo-live-brightgreen)](https://taskflowaiweb.vercel.app/)
-[![Live Backend](https://img.shields.io/badge/demo-live-brightgreen)](https://smart-task-manager-yqov.onrender.com)
-[![API Docs](https://img.shields.io/badge/API-Swagger-blue)](https://smart-task-manager-yqov.onrender.com/docs)
-[![Repo](https://img.shields.io/badge/github-repo-black)](https://github.com/shiroyaparth/taskflow-ai)
+[![Live App](https://img.shields.io/badge/live_app-Vercel-black?logo=vercel)](https://smart-task-manager-nine-tau.vercel.app/)
+[![Backend API](https://img.shields.io/badge/backend-Render-46E3B7?logo=render&logoColor=white)](https://smart-task-manager-yqov.onrender.com)
+[![API Docs](https://img.shields.io/badge/API_docs-Swagger-85EA2D?logo=swagger&logoColor=black)](https://smart-task-manager-yqov.onrender.com/docs)
+[![Database](https://img.shields.io/badge/database-Neon_Postgres-00E599?logo=postgresql&logoColor=white)](https://neon.tech)
+[![Repo](https://img.shields.io/badge/github-repo-181717?logo=github)](https://github.com/shiroyaparth/smart-task-manager)
+> **Demo note:** the backend runs on Render's free tier, so the first request after inactivity can take ~30s to wake the instance. If the live app seems stuck, open the backend link once, wait for it to respond, then reload the app.
 
 A full-stack task management application with an LLM-assisted productivity layer, built on FastAPI, PostgreSQL, and a vanilla JavaScript dashboard. Every AI feature is grounded in a server-built context of the user's real tasks (not free-floating chat) and degrades to a deterministic, rule-based response when no LLM provider key is configured — the app is fully usable with zero AI spend.
 
