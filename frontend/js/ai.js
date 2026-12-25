@@ -259,10 +259,10 @@ function renderBreakdownResponse(data) {
       <div style="background: var(--card); border: 1px solid var(--border); padding: 8px; border-radius: var(--radius-sm); font-size: 12px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
           <strong style="color: var(--text-primary);">${idx + 1}. ${escapeHTML(sub.title)}</strong>
-          <span class="badge ${sub.priority === 'high' ? 'badge-high' : 'badge-medium'}">${sub.priority}</span>
+          <span class="badge ${sub.priority === 'high' ? 'badge-high' : 'badge-medium'}">${escapeHTML(sub.priority)}</span>
         </div>
         ${sub.description ? `<p style="color: var(--text-secondary); margin-bottom: 6px; font-size: 11px;">${escapeHTML(sub.description)}</p>` : ''}
-        <button class="btn btn-primary btn-sm" style="font-size: 11px; padding: 2px 8px;" onclick="insertSubtaskToWorkspace('${escapeHTML(sub.title).replace(/'/g, "\\'")}', '${sub.priority}', '${escapeHTML(sub.description || '').replace(/'/g, "\\'")}', this)">
+        <button class="btn btn-primary btn-sm add-subtask" data-index="${idx}" style="font-size: 11px; padding: 2px 8px;">
           ➕ Add to Workspace
         </button>
       </div>
@@ -271,6 +271,10 @@ function renderBreakdownResponse(data) {
 
   html += `</div>`;
   bubble.innerHTML = html;
+  bubble.querySelectorAll('.add-subtask').forEach((btn) => {
+    const sub = data.subtasks[btn.dataset.index];
+    btn.addEventListener('click', () => insertSubtaskToWorkspace(sub.title, sub.priority, sub.description || '', btn));
+  });
   messagesList.appendChild(bubble);
   autoScrollAIChat();
 }
