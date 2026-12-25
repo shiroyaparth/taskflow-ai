@@ -4,7 +4,7 @@ from email.message import EmailMessage
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
-from app import models, security
+from app import limits, models, security
 from app.database import get_db
 
 router = APIRouter()
@@ -35,6 +35,7 @@ def send_email(to, link):
 
 @router.post("/forgot-password")
 def forgot(body: Forgot, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    limits.check(f"forgot:{body.email.lower()}", 3)
     missing = [v for v in NEEDED if not os.getenv(v)]
     if missing:
         logging.error("Password reset disabled; set %s", ", ".join(missing))
