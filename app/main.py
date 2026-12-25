@@ -11,7 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
-from app import models, schemas, security
+from app import limits, models, schemas, security
 from app.database import engine, get_db
 
 models.Base.metadata.create_all(bind=engine)
@@ -51,8 +51,14 @@ def get_current_user(
     user = db.query(models.User).filter(models.User.email == email).first()
     if user is None:
         raise HTTPException(status_code=401, detail="User not found")
+    if payload.get("pv") != security.password_version(user.hashed_password):
+        raise HTTPException(status_code=401, detail="Session expired, please sign in again")
 
     return user
+
+
+def ai_limit(current_user: models.User = Depends(get_current_user)):
+    limits.check(f"ai:{current_user.id}", 20)
 
 
 @app.get("/")
@@ -80,11 +86,12 @@ def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
 
 @app.post("/login", response_model=schemas.Token)
 def login(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
+    limits.check(f"login:{credentials.email.lower()}", 5)
     user = db.query(models.User).filter(models.User.email == credentials.email).first()
     if not user or not security.verify_password(credentials.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    access_token = security.create_access_token(data={"sub": user.email})
+    access_token = security.create_access_token(data={"sub": user.email, "pv": security.password_version(user.hashed_password)})
     return {"access_token": access_token, "token_type": "bearer"}
 
 
@@ -181,6 +188,22 @@ def complete_task(
     db.refresh(task)
     return task_to_dict(task)
 
+@app.patch("/tasks/{task_id}/reopen")
+def reopen_task(
+    task_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    task = db.query(models.Task).filter(models.Task.id == task_id, models.Task.user_id == current_user.id).first()
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    task.status = "pending"
+    task.updated_at = datetime.utcnow()
+
+    db.commit()
+    db.refresh(task)
+    return task_to_dict(task)
 
 @app.delete("/tasks/{task_id}", status_code=204)
 def delete_task(
@@ -196,7 +219,7 @@ def delete_task(
     db.commit()
 
 
-@app.post("/ai/chat")
+@app.post("/ai/chat", dependencies=[Depends(ai_limit)])
 def ai_chat(
     payload: dict,
     db: Session = Depends(get_db),
@@ -208,7 +231,7 @@ def ai_chat(
     return {"response": reply}
 
 
-@app.post("/ai/coach")
+@app.post("/ai/coach", dependencies=[Depends(ai_limit)])
 def ai_coach(
     payload: Optional[dict] = None,
     db: Session = Depends(get_db),
@@ -220,7 +243,7 @@ def ai_coach(
     return {"response": advice}
 
 
-@app.post("/ai/breakdown")
+@app.post("/ai/breakdown", dependencies=[Depends(ai_limit)])
 def ai_breakdown(
     payload: dict,
     db: Session = Depends(get_db),
@@ -234,7 +257,7 @@ def ai_breakdown(
     return result
 
 
-@app.post("/ai/parse-task")
+@app.post("/ai/parse-task", dependencies=[Depends(ai_limit)])
 def ai_parse_task(
     payload: dict,
     db: Session = Depends(get_db),
@@ -248,7 +271,7 @@ def ai_parse_task(
     return parsed
 
 
-@app.get("/ai/daily-summary")
+@app.get("/ai/daily-summary", dependencies=[Depends(ai_limit)])
 def ai_daily_summary(
     force_refresh: bool = False,
     db: Session = Depends(get_db),
@@ -259,7 +282,7 @@ def ai_daily_summary(
     return {"response": summary}
 
 
-@app.get("/ai/weekly-report")
+@app.get("/ai/weekly-report", dependencies=[Depends(ai_limit)])
 def ai_weekly_report(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -269,7 +292,7 @@ def ai_weekly_report(
     return {"response": report}
 
 
-@app.post("/ai/search-intent")
+@app.post("/ai/search-intent", dependencies=[Depends(ai_limit)])
 def ai_search_intent(
     payload: dict,
     db: Session = Depends(get_db),
