@@ -1,5 +1,5 @@
 # TaskFlow AI
-[![Live App](https://img.shields.io/badge/live_app-Vercel-black?logo=vercel)](https://smart-task-manager-nine-tau.vercel.app/)
+[![Live App](https://img.shields.io/badge/live_app-Vercel-black?logo=vercel)](https://taskflowaiweb.vercel.app/)
 [![Backend API](https://img.shields.io/badge/backend-Render-46E3B7?logo=render&logoColor=white)](https://smart-task-manager-yqov.onrender.com)
 [![API Docs](https://img.shields.io/badge/API_docs-Swagger-85EA2D?logo=swagger&logoColor=black)](https://smart-task-manager-yqov.onrender.com/docs)
 [![Database](https://img.shields.io/badge/database-Neon_Postgres-00E599?logo=postgresql&logoColor=white)](https://neon.tech)
