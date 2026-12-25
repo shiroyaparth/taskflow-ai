@@ -287,7 +287,7 @@ function createKanbanCard(task) {
         <h4 class="font-semibold text-sm text-primary" style="${isCompleted ? 'text-decoration: line-through; color: var(--text-muted);' : ''}">${escapeHTML(task.title)}</h4>
         ${task.description ? `<p class="text-xs text-secondary line-clamp-2">${escapeHTML(task.description)}</p>` : ''}
         <div class="flex justify-between items-center mt-2 pt-2" style="border-top: 1px solid var(--border);">
-            <button class="btn btn-ghost btn-xs" onclick="completeTask(${task.id})">
+            <button class="btn btn-ghost btn-xs" onclick="${isCompleted ? 'reopenTask' : 'completeTask'}(${task.id})">
                 ${isCompleted ? '↺ Reopen' : '✓ Complete'}
             </button>
             <div class="flex gap-1">
@@ -397,6 +397,20 @@ async function completeTask(taskId) {
         loadTasks();
     } catch (err) {
         if (errorMessage) errorMessage.textContent = "Network error. Failed to complete task.";
+    }
+}
+
+async function reopenTask(taskId) {
+    try {
+        const response = await authFetch("/tasks/" + taskId + "/reopen", { method: "PATCH" });
+        if (!response.ok) {
+            showToast("Failed to reopen task.", "error");
+            return;
+        }
+        showToast("Task reopened.", "success");
+        loadTasks();
+    } catch (err) {
+        showToast("Network error. Failed to reopen task.", "error");
     }
 }
 
