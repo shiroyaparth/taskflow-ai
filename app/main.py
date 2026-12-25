@@ -16,6 +16,8 @@ from app.database import engine, get_db
 
 models.Base.metadata.create_all(bind=engine)
 app = FastAPI()
+from app.reset import router as reset_router
+app.include_router(reset_router)
 
 import os
 origins = os.getenv("CORS_ORIGINS", "http://127.0.0.1:5500,http://localhost:5500").split(",")
