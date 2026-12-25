@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+import hashlib
 import os
 import jwt
 from passlib.context import CryptContext
@@ -27,3 +28,6 @@ def create_access_token(data: dict) -> str:
     expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+def password_version(hashed_password: str) -> str:
+    return hashlib.sha256(hashed_password.encode()).hexdigest()[:16]

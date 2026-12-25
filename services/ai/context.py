@@ -8,7 +8,7 @@ def build_user_context(user: models.User, db: Session) -> Dict[str, Any]:
     Assembles a token-efficient, server-side context object representing the 
     authenticated user's active tasks, metrics, and current date.
     """
-    tasks = db.query(models.Task).all()
+    tasks = db.query(models.Task).filter(models.Task.user_id == user.id).all()
 
     pending_tasks = []
     completed_tasks = []
