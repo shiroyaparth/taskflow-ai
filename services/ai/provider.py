@@ -1,4 +1,6 @@
+import logging
 import os
+from fastapi import HTTPException
 import requests
 from typing import List, Dict, Any, Optional
 from dotenv import load_dotenv
@@ -37,16 +39,17 @@ def generate(
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
 
-    response = requests.post(
-        "https://openrouter.ai/api/v1/chat/completions",
-        headers=headers,
-        json=payload,
-        timeout=30
-    )
-    
-    if response.status_code != 200:
-        return {"error": f"API error: {response.status_code}", "content": response.text}
-
-    data = response.json()
-    content = data["choices"][0]["message"]["content"]
+    try:
+        response = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers=headers,
+            json=payload,
+            timeout=30
+        )
+        response.raise_for_status()
+        data = response.json()
+        content = data["choices"][0]["message"]["content"]
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+        logging.exception("AI provider request failed")
+        raise HTTPException(status_code=502, detail="The AI service is unavailable. Try again shortly.")
     return {"content": content, "raw": data}
