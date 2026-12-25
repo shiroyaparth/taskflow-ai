@@ -48,6 +48,10 @@ def test_reopen():
 
 def test_password_reset(monkeypatch):
     links = []
+
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
+    monkeypatch.setenv("RESEND_FROM", "TaskFlow AI <onboarding@resend.dev>")
+
     monkeypatch.setattr(reset, "send_email", lambda to, link: links.append(link))
     old = signup("a@example.com")
     client.post("/forgot-password", json={"email": "a@example.com"})
