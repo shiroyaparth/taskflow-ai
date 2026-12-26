@@ -39,7 +39,7 @@ async function sendAIMessage() {
   const lower = prompt.toLowerCase();
 
   // Feature 4 Breakdown command match
-  if (lower.startsWith("breakdown:") || lower.startsWith("break down ")) {
+  if (lower.startsWith("breakdown:")) {
     const taskTitle = prompt.replace(/^breakdown:\s*/i, '').replace(/^break down\s*/i, '');
     input.value = '';
     requestTaskBreakdown(taskTitle);
@@ -47,7 +47,7 @@ async function sendAIMessage() {
   }
 
   // Feature 5 Natural Language creation command match
-  if (lower.startsWith("add task:") || lower.startsWith("create task:") || lower.startsWith("remind me to ") || lower.startsWith("schedule ")) {
+  if (lower.startsWith("add task:") || lower.startsWith("create task:")) {
     const nlText = prompt.replace(/^(add task:|create task:|remind me to|schedule)\s*/i, '');
     input.value = '';
     parseAndCreateNLTask(nlText);
@@ -55,7 +55,7 @@ async function sendAIMessage() {
   }
 
   // Feature 8 Natural Language Search / Intent match
-  if (lower.startsWith("search:") || lower.startsWith("find ") || lower.startsWith("show ") || lower.startsWith("filter ")) {
+  if (lower.startsWith("search:")) {
     const searchQuery = prompt.replace(/^(search:|find|show|filter)\s*/i, '');
     input.value = '';
     parseAISearchIntent(searchQuery);
@@ -88,7 +88,9 @@ async function sendAIMessage() {
     typingIndicator.remove();
 
     if (!response.ok) {
-      appendAIBubble("Error fetching response from AI assistant.", true);
+      const err = await response.json().catch(() => ({}));
+      appendAIBubble(err.detail || "The assistant could not reply.", true);
+      input.value = prompt;
       return;
     }
 
@@ -97,6 +99,7 @@ async function sendAIMessage() {
   } catch (err) {
     typingIndicator.remove();
     appendAIBubble("Network error. Please try again later.", true);
+    input.value = prompt;
   }
 }
 
