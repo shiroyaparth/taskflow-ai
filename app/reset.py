@@ -4,12 +4,16 @@ import json
 import logging
 import os
 import secrets
+import smtplib
+import ssl
+from email.message import EmailMessage
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, EmailStr
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import limits, models, security
@@ -17,7 +21,26 @@ from app.database import get_db
 
 router = APIRouter()
 
-NEEDED = ("RESEND_API_KEY", "RESEND_FROM", "FRONTEND_URL")
+def missing_settings():
+    if os.getenv("SMTP_HOST"):
+        needed = ("SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM", "FRONTEND_URL")
+    else:
+        needed = ("RESEND_API_KEY", "RESEND_FROM", "FRONTEND_URL")
+    return [v for v in needed if not os.getenv(v)]
+
+
+def send_smtp(to, link):
+    msg = EmailMessage()
+    msg["From"], msg["To"] = os.getenv("SMTP_FROM"), to
+    msg["Subject"] = "Reset your TaskFlow AI password"
+    msg.set_content(f"Reset your password (expires in 30 minutes):\n{link}\n\nIgnore this if you did not ask.")
+    try:
+        with smtplib.SMTP(os.getenv("SMTP_HOST"), int(os.getenv("SMTP_PORT", "587")), timeout=20) as smtp:
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.login(os.getenv("SMTP_USER"), os.getenv("SMTP_PASSWORD"))
+            smtp.send_message(msg)
+    except Exception:
+        logging.exception("SMTP password reset email failed")
 
 
 class Forgot(BaseModel):
@@ -34,6 +57,8 @@ def digest(token):
 
 
 def send_email(to, link):
+    if os.getenv("SMTP_HOST"):
+        return send_smtp(to, link)
     payload = {
         "from": os.getenv("RESEND_FROM"),
         "to": [to],
@@ -51,6 +76,7 @@ def send_email(to, link):
         headers={
             "Authorization": f"Bearer {os.getenv('RESEND_API_KEY')}",
             "Content-Type": "application/json",
+            "User-Agent": "taskflow-ai/1.0",
         },
         method="POST",
     )
@@ -75,7 +101,7 @@ def send_email(to, link):
 def forgot(body: Forgot, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     limits.check(f"forgot:{body.email.lower()}", 3)
 
-    missing = [v for v in NEEDED if not os.getenv(v)]
+    missing = missing_settings()
     if missing:
         logging.error("Password reset disabled; set %s", ", ".join(missing))
         raise HTTPException(
@@ -84,7 +110,7 @@ def forgot(body: Forgot, tasks: BackgroundTasks, db: Session = Depends(get_db)):
         )
 
     user = db.query(models.User).filter(
-        models.User.email == body.email
+        func.lower(models.User.email) == body.email.lower()
     ).first()
 
     T = models.ResetToken

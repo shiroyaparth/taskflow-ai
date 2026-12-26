@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
-from sqlalchemy import text
+from sqlalchemy import func
 
 from app import limits, models, schemas, security
 from app.database import engine, get_db
@@ -69,13 +69,13 @@ def read_root():
 
 @app.post("/register", response_model=schemas.UserResponse, status_code=201)
 def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
-    existing_user = db.query(models.User).filter(models.User.email == user.email).first()
+    existing_user = db.query(models.User).filter(func.lower(models.User.email) == user.email.lower()).first()
     if existing_user:
         raise HTTPException(status_code=400, detail="Email already registered")
 
     new_user = models.User(
         name=user.name,
-        email=user.email,
+        email=user.email.lower(),
         hashed_password=security.hash_password(user.password),
     )
     db.add(new_user)
@@ -87,12 +87,17 @@ def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
 @app.post("/login", response_model=schemas.Token)
 def login(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
     limits.check(f"login:{credentials.email.lower()}", 5)
-    user = db.query(models.User).filter(models.User.email == credentials.email).first()
+    user = db.query(models.User).filter(func.lower(models.User.email) == credentials.email.lower()).first()
     if not user or not security.verify_password(credentials.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     access_token = security.create_access_token(data={"sub": user.email, "pv": security.password_version(user.hashed_password)})
     return {"access_token": access_token, "token_type": "bearer"}
+
+
+@app.get("/me", response_model=schemas.UserResponse)
+def me(current_user: models.User = Depends(get_current_user)):
+    return current_user
 
 
 def task_to_dict(task: models.Task) -> dict:

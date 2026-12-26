@@ -1,4 +1,6 @@
+import logging
 from datetime import datetime
+from fastapi import HTTPException
 from typing import Dict, Any, Optional
 from sqlalchemy.orm import Session
 from app import models
@@ -13,9 +15,6 @@ def process_chat_message(user_message: str, user: models.User, db: Session) -> s
     """
     user_ctx = context.build_user_context(user, db)
     formatted_ctx = context.format_context_for_prompt(user_ctx)
-
-    if not provider.OPENROUTER_API_KEY:
-        return f"**[AI Context System active]**\n\nHello {user.name}! Here is the server-side context generated for your request:\n\n```\n{formatted_ctx}\n```\n\n*Configure OPENROUTER_API_KEY to enable live LLM model generation.*"
 
     messages = [
         {"role": "system", "content": f"{prompts.SYSTEM_BASE_PROMPT}\n\n=== USER CONTEXT ===\n{formatted_ctx}"},
@@ -32,13 +31,6 @@ def get_productivity_coaching(user: models.User, db: Session, query: Optional[st
     formatted_ctx = context.format_context_for_prompt(user_ctx)
     user_query = query if query else "What should I work on today?"
 
-    if not provider.OPENROUTER_API_KEY:
-        pending = user_ctx["pending_tasks"]
-        if not pending:
-            return f"**AI Coach:** You have no pending tasks today, {user.name}! Enjoy your clean workspace or add a new goal."
-        top_task = pending[0]
-        return f"**AI Coach Suggestion for {user.name}:**\n\n🎯 **Top Priority:** Task #{top_task['id']} - **{top_task['title']}** ({top_task['priority']} priority).\n\nFocus on finishing this high-value task first today before tackling remaining items."
-
     messages = [
         {"role": "system", "content": f"{prompts.COACH_SYSTEM_PROMPT}\n\n=== USER TASK CONTEXT ===\n{formatted_ctx}"},
         {"role": "user", "content": user_query}
@@ -50,16 +42,6 @@ def breakdown_task(task_title: str, user: models.User, db: Session) -> Dict[str,
     """
     Decomposes a task title into structured subtasks using JSON mode.
     """
-    if not provider.OPENROUTER_API_KEY:
-        return {
-            "task_title": task_title,
-            "subtasks": [
-                {"title": f"Plan and scope: {task_title}", "priority": "high", "description": "Define initial requirements and deliverables."},
-                {"title": f"Implementation step 1 for {task_title}", "priority": "medium", "description": "Execute core logic and architecture."},
-                {"title": f"Review and verify {task_title}", "priority": "low", "description": "Run verification checks and complete task."}
-            ]
-        }
-
     user_ctx = context.build_user_context(user, db)
     formatted_ctx = context.format_context_for_prompt(user_ctx)
 
@@ -72,33 +54,22 @@ def breakdown_task(task_title: str, user: models.User, db: Session) -> Dict[str,
     content = res.get("content", "{}")
     try:
         parsed = parser.parse_json_response(content)
-        if "subtasks" in parsed:
-            return parsed
-    except Exception:
-        pass
-
-    return {
-        "task_title": task_title,
-        "subtasks": [
-            {"title": f"Analyze requirements for {task_title}", "priority": "medium", "description": "Break down goal into steps."},
-            {"title": f"Execute core work for {task_title}", "priority": "high", "description": "Build primary deliverable."},
-            {"title": f"Final review of {task_title}", "priority": "low", "description": "Ensure quality completion."}
+        items = [
+            {"title": str(i["title"]).strip()[:255],
+             "priority": i.get("priority") if i.get("priority") in ("low", "medium", "high") else "medium",
+             "description": str(i.get("description") or "")}
+            for i in parsed["subtasks"] if str(i.get("title") or "").strip()
         ]
-    }
+        if items:
+            return {"task_title": task_title, "subtasks": items}
+    except Exception:
+        logging.warning("Invalid AI breakdown", exc_info=True)
+    raise HTTPException(status_code=502, detail="The AI returned an invalid response. Try again.")
 
 def parse_natural_language_task(nl_input: str, user: models.User, db: Session) -> Dict[str, Any]:
     """
     Parses freeform text like "Tomorrow 6 PM Gym" or "Urgent bugfix" into structured task fields.
     """
-    if not provider.OPENROUTER_API_KEY:
-        lower = nl_input.lower()
-        priority = "high" if any(w in lower for w in ["urgent", "high", "asap", "important"]) else ("low" if "low" in lower else "medium")
-        return {
-            "title": nl_input.strip(),
-            "priority": priority,
-            "description": f"Parsed from natural language input: '{nl_input}'"
-        }
-
     user_ctx = context.build_user_context(user, db)
     formatted_ctx = context.format_context_for_prompt(user_ctx)
 
@@ -111,20 +82,15 @@ def parse_natural_language_task(nl_input: str, user: models.User, db: Session) -
     content = res.get("content", "{}")
     try:
         parsed = parser.parse_json_response(content)
-        if "title" in parsed:
-            return {
-                "title": parsed.get("title", nl_input),
-                "priority": parsed.get("priority", "medium"),
-                "description": parsed.get("description", "")
-            }
+        title = str(parsed.get("title") or "").strip()[:255]
+        if title:
+            priority = parsed.get("priority")
+            return {"title": title,
+                    "priority": priority if priority in ("low", "medium", "high") else "medium",
+                    "description": str(parsed.get("description") or "")}
     except Exception:
-        pass
-
-    return {
-        "title": nl_input.strip(),
-        "priority": "medium",
-        "description": ""
-    }
+        logging.warning("Invalid AI task", exc_info=True)
+    raise HTTPException(status_code=502, detail="The AI returned an invalid response. Try again.")
 
 def generate_daily_summary(user: models.User, db: Session, force_refresh: bool = False) -> str:
     """
@@ -139,20 +105,6 @@ def generate_daily_summary(user: models.User, db: Session, force_refresh: bool =
 
     user_ctx = context.build_user_context(user, db)
     formatted_ctx = context.format_context_for_prompt(user_ctx)
-
-    if not provider.OPENROUTER_API_KEY:
-        completed = user_ctx["stats"]["completed_count"]
-        pending = user_ctx["stats"]["pending_count"]
-        summary = (
-            f"📅 **Daily Summary for {user.name} ({today_str})**\n\n"
-            f"📊 **Overview:** {completed} task(s) completed today | {pending} task(s) pending.\n\n"
-            f"💡 **3 Actionable Suggestions:**\n"
-            f"1. Complete top high-priority task items.\n"
-            f"2. Clear pending items in order of creation.\n"
-            f"3. Plan upcoming goals for tomorrow."
-        )
-        DAILY_SUMMARY_CACHE[cache_key] = summary
-        return summary
 
     messages = [
         {"role": "system", "content": f"{prompts.DAILY_SUMMARY_PROMPT}\n\n=== USER CONTEXT ===\n{formatted_ctx}"},
@@ -178,18 +130,6 @@ def generate_weekly_report(user: models.User, db: Session) -> str:
     high = stats["high_priority_pending"]
     rate = round((completed / total * 100), 1) if total > 0 else 0.0
 
-    if not provider.OPENROUTER_API_KEY:
-        return (
-            f"📈 **Weekly Productivity Report for {user.name}**\n\n"
-            f"📊 **Aggregated Statistics:**\n"
-            f"- Total Tasks Managed: **{total}**\n"
-            f"- Completed Tasks: **{completed}**\n"
-            f"- Pending Backlog: **{pending}** ({high} High Priority)\n"
-            f"- Completion Resolution Rate: **{rate}%**\n\n"
-            f"🏆 **Narrative Insights:**\n"
-            f"You maintained a **{rate}%** resolution throughput this week. Focusing on clearing high-priority items will boost your momentum for next week."
-        )
-
     messages = [
         {"role": "system", "content": f"{prompts.WEEKLY_REPORT_PROMPT}\n\n=== AGGREGATE WEEKLY STATS & TASK CONTEXT ===\nCompletion Rate: {rate}%\nTotal: {total}, Completed: {completed}, Pending: {pending}, High Priority Pending: {high}\n\n{formatted_ctx}"},
         {"role": "user", "content": "Synthesize this week's task metrics into an executive narrative productivity report."}
@@ -205,16 +145,6 @@ def parse_search_intent(query_text: str, user: models.User, db: Session) -> Dict
     """
     lower = query_text.lower()
     
-    if not provider.OPENROUTER_API_KEY:
-        p_filter = "high" if "high" in lower else ("medium" if "medium" in lower else ("low" if "low" in lower else None))
-        s_filter = "completed" if ("completed" in lower or "finished" in lower or "done" in lower) else ("pending" if ("unfinished" in lower or "pending" in lower or "todo" in lower) else None)
-        cleaned_query = query_text.replace("show", "").replace("unfinished", "").replace("completed", "").replace("tasks", "").replace("high priority", "").strip()
-        return {
-            "priority": p_filter,
-            "status": s_filter,
-            "query": cleaned_query if cleaned_query else None
-        }
-
     user_ctx = context.build_user_context(user, db)
     formatted_ctx = context.format_context_for_prompt(user_ctx)
 
