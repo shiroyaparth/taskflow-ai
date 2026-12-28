@@ -16,13 +16,15 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import limits, models, security
+from app import brevo, limits, models, security
 from app.database import get_db
 
 router = APIRouter()
 
 def missing_settings():
-    if os.getenv("SMTP_HOST"):
+    if brevo.is_selected():
+        needed = (*brevo.SETTINGS, "FRONTEND_URL")
+    elif os.getenv("SMTP_HOST"):
         needed = ("SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM", "FRONTEND_URL")
     else:
         needed = ("RESEND_API_KEY", "RESEND_FROM", "FRONTEND_URL")
@@ -57,6 +59,8 @@ def digest(token):
 
 
 def send_email(to, link):
+    if brevo.is_selected():
+        return brevo.send_reset_email(to, link)
     if os.getenv("SMTP_HOST"):
         return send_smtp(to, link)
     payload = {
