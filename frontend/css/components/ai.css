@@ -9,10 +9,10 @@
   width: 52px;
   height: 52px;
   border-radius: var(--radius-full);
-  background: linear-gradient(135deg, #8B5CF6 0%, #06B6D4 100%);
-  color: #FFFFFF;
+  background: linear-gradient(135deg, var(--accent-secondary) 0%, var(--accent-primary) 100%);
+  color: var(--on-accent);
   border: none;
-  box-shadow: 0 8px 24px rgba(139, 92, 246, 0.45);
+  box-shadow: 0 8px 24px rgba(255, 107, 44, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -23,7 +23,7 @@
 
 .ai-fab:hover {
   transform: scale(1.08) translateY(-2px);
-  box-shadow: 0 12px 28px rgba(139, 92, 246, 0.6);
+  box-shadow: 0 12px 28px rgba(255, 107, 44, 0.38);
 }
 
 .ai-panel {
@@ -96,7 +96,7 @@
 .chat-bubble-user {
   align-self: flex-end;
   background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
-  color: #FFFFFF;
+  color: var(--on-accent);
   border-bottom-right-radius: var(--radius-sm);
 }
 
